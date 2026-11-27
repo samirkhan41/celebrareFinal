@@ -1,0 +1,20 @@
+name = "celebrare-email-worker"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Replace with your public HTTPS backend endpoint before deploying
+BACKEND_INBOUND_URL = "https://your-backend-domain.example.com/api/inbound-email"
+DIRECT_FETCH_TIMEOUT_MS = "6000"
+
+[[queues.producers]]
+binding = "INBOUND_EMAIL_QUEUE"
+queue = "celebrare-inbound-emails"
+
+[[queues.consumers]]
+queue = "celebrare-inbound-emails"
+max_batch_size = 1
+max_batch_timeout = 0
+max_retries = 20
+retry_delay = 15
+dead_letter_queue = "celebrare-inbound-emails-dlq"
