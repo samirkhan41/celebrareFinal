@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import worker, {
+import worker from "../index.js";
+import {
   uint8ArrayToBase64,
   base64ToUint8Array,
   MAX_QUEUE_MESSAGE_BYTES,
   QUEUE_RETRY_DELAY_SECONDS,
-} from "../index.js";
+} from "../helpers.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const originalFetch = globalThis.fetch;
@@ -418,8 +419,11 @@ describe("Part 7.2 — Cloudflare Email Worker + Queue Fallback Tests", () => {
 
   it("14. Worker source has no PaymentRequest, Transaction, or mongoose access", () => {
     const workerSrc = fs.readFileSync(path.join(__dirname, "..", "index.js"), "utf8");
-    assert.doesNotMatch(workerSrc, /PaymentRequest/);
-    assert.doesNotMatch(workerSrc, /Transaction/);
-    assert.doesNotMatch(workerSrc, /mongoose/);
+    const helpersSrc = fs.readFileSync(path.join(__dirname, "..", "helpers.js"), "utf8");
+    for (const src of [workerSrc, helpersSrc]) {
+      assert.doesNotMatch(src, /PaymentRequest/);
+      assert.doesNotMatch(src, /Transaction/);
+      assert.doesNotMatch(src, /mongoose/);
+    }
   });
 });

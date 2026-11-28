@@ -4,8 +4,8 @@ Receives forwarded Slice Bank payment notification emails via Cloudflare Email R
 
 ## Architecture (Direct Fast-Path + Queue Fallback)
 
-1. Photographer's Gmail forwards Slice credit emails (`noreply@slice.bank.in`) to `<inboxAlias>@<INBOX_DOMAIN>`.
-2. Cloudflare Email Routing (Catch-All rule) routes `<inboxAlias>@<INBOX_DOMAIN>` to this Email Worker.
+1. Photographer's Gmail forwards Slice credit emails (`noreply@slice.bank.in`) to `<inboxAlias>@ronitsinha.site`.
+2. Cloudflare Email Routing (Catch-All rule) routes `<inboxAlias>@ronitsinha.site` to this Email Worker.
 3. **Direct fast-path (`email()`)**:
    - Reads `message.raw` as an unmodified `Uint8Array` (no MIME parsing or rebuilding).
    - Attempts an immediate `POST` (`6s` default timeout) to `env.BACKEND_INBOUND_URL` with:
@@ -37,7 +37,7 @@ Receives forwarded Slice Bank payment notification emails via Cloudflare Email R
   - `celebrare-inbound-emails-dlq` (Dead Letter Queue)
 - **Backend environment (`server/.env`)**:
   - Set `WORKER_SECRET` (or `INBOUND_EMAIL_SECRET`) to the exact same value as the Worker's `INBOUND_EMAIL_SECRET`.
-  - Set `INBOX_DOMAIN` to your Cloudflare-managed email domain.
+  - Set `INBOX_DOMAIN=ronitsinha.site` to match your Cloudflare-managed email domain.
   - Set `DKIM_MODE=on` for cryptographic DKIM verification.
 
 ## Deployment Steps (Manual)
@@ -65,10 +65,10 @@ Receives forwarded Slice Bank payment notification emails via Cloudflare Email R
 
 ## Cloudflare Email Routing Setup (Manual Dashboard Steps)
 
-1. Add `INBOX_DOMAIN` to your Cloudflare account and activate its DNS nameservers.
+1. Add `ronitsinha.site` to your Cloudflare account and activate its DNS nameservers.
 2. Open **Email → Email Routing → Overview** and click **Enable Email Routing** so Cloudflare creates the required `MX` and `SPF` DNS records.
 3. Open **Email → Email Routing → Routing Rules → Catch-all address**:
-   - Enable the **Catch-all** rule (required because each photographer receives a dynamic `ph_<hex>@<INBOX_DOMAIN>` address).
+   - Enable the **Catch-all** rule (required because each photographer receives a dynamic `ph_<hex>@ronitsinha.site` address).
    - Set **Action** to **Send to a Worker**.
    - Choose `celebrare-email-worker` and save.
 
@@ -89,6 +89,6 @@ node --test tests/workerInbound.test.js
 ## Verifying Slice DKIM Survival After Forwarding
 
 1. Ensure `DKIM_MODE=on` is set in `server/.env` and photographer `bankDomains` contains `["slice.bank.in"]`.
-2. Send/forward a real Slice UPI credit alert through your configured Gmail forwarding filter to a photographer's `ph_<hex>@<INBOX_DOMAIN>` address.
+2. Send/forward a real Slice UPI credit alert through your configured Gmail forwarding filter to a photographer's `ph_<hex>@ronitsinha.site` address.
 3. Confirm in backend responses/logs that `verifyDkim()` passes with `domain: "slice.bank.in"` (meaning neither Gmail forwarding nor the Worker/Queue altered the signed headers/body).
 4. Monitor `npx wrangler tail` and inspect `celebrare-inbound-emails-dlq` in the Cloudflare Dashboard for any unprocessable messages.

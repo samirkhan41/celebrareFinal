@@ -3,7 +3,7 @@ import crypto from "crypto";
 import Photographer from "../models/Photographer.js";
 import PaymentRequest from "../models/PaymentRequest.js";
 import Transaction from "../models/Transaction.js";
-import { extractAndParseBankEmail } from "../services/emailParser.js";
+import { extractAndParseBankEmail, htmlToText, decodeHtmlEntities } from "../services/emailParser.js";
 import { verifyDkim } from "../services/dkimVerifier.js";
 
 // Bounded 10s tolerance handles RFC-2822 whole-second Date truncation (up to 999ms)
@@ -18,11 +18,52 @@ export const LATE_MATCH_WINDOW_MS = 24 * 60 * 60 * 1000;
 // a retry can safely reclaim the "processing" lock after 30 seconds.
 export const PROCESSING_STALE_MS = 30 * 1000;
 
+const GMAIL_FORWARDING_SENDER = "forwarding-noreply@google.com";
+const GMAIL_FORWARDING_SUBJECT_RE = /\bgmail\s+forwarding\s+confirmation\b/i;
+
 const extractEmailAddress = (rawTo) => {
   const str = String(rawTo || "").trim();
   const angle = str.match(/<([^>]+)>/);
   return (angle ? angle[1] : str).trim().toLowerCase();
 };
+
+const isSafeGoogleConfirmationUrl = (rawUrl) => {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "mail.google.com" ||
+      host === "mail-settings.google.com" ||
+      host.endsWith(".google.com")
+    );
+  } catch {
+    return false;
+  }
+};
+
+export const extractGmailForwardingConfirmation = (mail) => {
+  const textBody = mail?.text ? decodeHtmlEntities(mail.text) : "";
+  const htmlBody = mail?.html ? htmlToText(mail.html) : "";
+  const combined = [textBody, htmlBody].filter(Boolean).join("\n");
+
+  const codeMatch = combined.match(
+    /\bconfirmation\s+code\s*[:\-]?\s*([A-Za-z0-9]{6,16})\b/i
+  );
+  const code = codeMatch ? codeMatch[1] : null;
+
+  const urlMatch = combined.match(
+    /https:\/\/(?:mail|mail-settings)\.google\.com\/[^\s<>"')\]]+/i
+  );
+  const rawLink = urlMatch ? urlMatch[0].replace(/[.,;!?]+$/, "") : null;
+  const link = rawLink && isSafeGoogleConfirmationUrl(rawLink) ? rawLink : null;
+
+  return { code, link };
+};
+
+const isGmailForwardingConfirmation = (mail, senderAddress) =>
+  senderAddress === GMAIL_FORWARDING_SENDER &&
+  GMAIL_FORWARDING_SUBJECT_RE.test(mail?.subject || "");
 
 // POST /api/inbound-email   raw message/rfc822 (with x-email-to header) or JSON { to, raw }
 export const handleInboundEmail = async (req, res) => {
@@ -46,7 +87,44 @@ export const handleInboundEmail = async (req, res) => {
 
     // 2. Email parse + sender domain check
     const mail = await simpleParser(raw);
-    const senderDomain = (mail.from?.value?.[0]?.address || "").split("@")[1]?.toLowerCase();
+    const senderAddress = (mail.from?.value?.[0]?.address || "").trim().toLowerCase();
+    const senderDomain = senderAddress.split("@")[1] || "";
+
+    // 2a. Narrowly scoped Gmail forwarding confirmation handler (never enters payment matching)
+    if (isGmailForwardingConfirmation(mail, senderAddress)) {
+      if (process.env.DKIM_MODE === "on") {
+        const googleDkim = await verifyDkim(raw, ["google.com"]);
+        if (!googleDkim.ok) {
+          return res.json({ result: "rejected", reason: `dkim failed: ${googleDkim.reason}` });
+        }
+      }
+
+      const { code, link } = extractGmailForwardingConfirmation(mail);
+      if (!code && !link) {
+        return res.json({ result: "rejected", reason: "gmail confirmation details not found" });
+      }
+
+      await Photographer.updateOne(
+        { _id: photographer._id },
+        {
+          $set: {
+            forwardingConfirmation: {
+              ...(code ? { code } : {}),
+              ...(link ? { link } : {}),
+              receivedAt: new Date(),
+            },
+          },
+        }
+      );
+
+      return res.json({
+        result: "gmail_confirmation",
+        photographerId: photographer._id,
+        hasCode: Boolean(code),
+        hasLink: Boolean(link),
+      });
+    }
+
     const trustedDomains = (photographer.bankDomains || [])
       .map((d) => d.trim().toLowerCase())
       .filter(Boolean);
@@ -57,7 +135,6 @@ export const handleInboundEmail = async (req, res) => {
         )
     );
     if (!trusted) {
-      // Gmail forwarding ka confirmation code yahin terminal mein dikhega
       console.log("UNTRUSTED:", senderDomain, mail.subject);
       return res.json({ result: "rejected", reason: `untrusted sender: ${senderDomain}` });
     }

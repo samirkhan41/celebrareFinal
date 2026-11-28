@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import api from "../../api/axios.js";
 
 const BANKS = {
@@ -14,6 +14,8 @@ export default function Setup() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [confirmation, setConfirmation] = useState(null);
+  const [codeCopied, setCodeCopied] = useState(false);
 
   const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
@@ -21,6 +23,7 @@ export default function Setup() {
     try {
       setLoading(true);
       setError("");
+      setConfirmation(null);
       const res = await api.post("/api/photographers", {
         name: form.name,
         upiId: form.upiId,
@@ -36,10 +39,48 @@ export default function Setup() {
     }
   };
 
+  useEffect(() => {
+    if (!result?.photographerId) return undefined;
+    if (confirmation?.code || confirmation?.link) return undefined;
+
+    let cancelled = false;
+    let timer;
+
+    const pollConfirmation = async () => {
+      try {
+        const res = await api.get(`/api/photographers/${result.photographerId}`);
+        if (cancelled) return;
+        const fc = res.data?.forwardingConfirmation;
+        if (fc && (fc.code || fc.link)) {
+          setConfirmation(fc);
+          return;
+        }
+      } catch {
+        // ignore transient poll errors while waiting for Gmail confirmation
+      }
+      if (!cancelled) {
+        timer = setTimeout(pollConfirmation, 4000);
+      }
+    };
+
+    pollConfirmation();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [result?.photographerId, confirmation]);
+
   const copy = async () => {
     await navigator.clipboard.writeText(result.inboxEmail);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const copyCode = async () => {
+    if (!confirmation?.code) return;
+    await navigator.clipboard.writeText(confirmation.code);
+    setCodeCopied(true);
+    setTimeout(() => setCodeCopied(false), 2000);
   };
 
   const input = { display: "block", width: "100%", padding: 10, marginBottom: 12, boxSizing: "border-box" };
@@ -64,6 +105,33 @@ export default function Setup() {
           <li>Filter banao: <b>From</b> = aapke bank ka alert email</li>
           <li>Filter action: <b>Forward it to</b> = upar wala inbox email</li>
         </ol>
+
+        <div style={{ marginTop: 16, padding: 12, border: "1px solid #ddd", borderRadius: 8 }}>
+          <b>Gmail Forwarding Confirmation</b>
+          {!confirmation ? (
+            <p style={{ margin: "8px 0 0", fontSize: 14, color: "#666" }}>
+              Gmail forwarding address add karne ke baad confirmation code/link yahan automatically dikhega...
+            </p>
+          ) : (
+            <div style={{ marginTop: 8 }}>
+              {confirmation.code && (
+                <div style={{ marginBottom: 10 }}>
+                  <div>Confirmation code: <code>{confirmation.code}</code></div>
+                  <button onClick={copyCode} style={{ marginTop: 6 }}>
+                    {codeCopied ? "Code copied ✓" : "Copy code"}
+                  </button>
+                </div>
+              )}
+              {confirmation.link && (
+                <div>
+                  <a href={confirmation.link} target="_blank" rel="noopener noreferrer">
+                    Gmail forwarding verify karo →
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         <p style={{ fontSize: 13, color: "#666" }}>
           Photographer ID: <code>{result.photographerId}</code> (event banane mein kaam aayegi)

@@ -4,7 +4,8 @@ compatibility_date = "2025-01-01"
 
 [vars]
 # Replace with your public HTTPS backend endpoint before deploying
-BACKEND_INBOUND_URL = "https://your-backend-domain.example.com/api/inbound-email"
+BACKEND_INBOUND_URL = "https://celebrarebackend.onrender.com/api/inbound-email"
+INBOX_DOMAIN = "ronitsinha.site"
 DIRECT_FETCH_TIMEOUT_MS = "6000"
 
 [[queues.producers]]
