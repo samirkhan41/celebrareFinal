@@ -86,17 +86,14 @@ export const handleInboundEmail = async (req, res) => {
 
     await Transaction.init();
 
-    // 1. Photographer dhundo (alias se)
     const alias = extractEmailAddress(to).split("@")[0];
     const photographer = await Photographer.findOne({ inboxAlias: alias });
     if (!photographer) return res.json({ result: "rejected", reason: "unknown inbox" });
 
-    // 2. Email parse + sender domain check
     const mail = await simpleParser(raw);
     const senderAddress = (mail.from?.value?.[0]?.address || "").trim().toLowerCase();
     const senderDomain = senderAddress.split("@")[1] || "";
 
-    // 2a. Narrowly scoped Gmail forwarding confirmation handler (never enters payment matching)
     if (isGmailForwardingConfirmation(mail, senderAddress)) {
       if (process.env.DKIM_MODE === "on") {
         const googleDkim = await verifyDkim(raw, ["google.com"]);
@@ -145,7 +142,6 @@ export const handleInboundEmail = async (req, res) => {
       return res.json({ result: "rejected", reason: `untrusted sender: ${senderDomain}` });
     }
 
-    // 2b. DKIM check (uses untouched raw MIME email)
     if (process.env.DKIM_MODE === "on") {
       const dkim = await verifyDkim(raw, trustedDomains);
       if (!dkim.ok) {
@@ -153,7 +149,6 @@ export const handleInboundEmail = async (req, res) => {
       }
     }
 
-    // 3. Amount, UTR/RRN, credited, accountLast4 nikalo (text aur HTML dono chalenge)
     const { isCredit, amount, utr, accountLast4 } = extractAndParseBankEmail(mail);
     if (!isCredit) return res.json({ result: "rejected", reason: "not a credit email" });
     if (!amount || !utr) return res.json({ result: "rejected", reason: "amount/utr not found" });
@@ -174,7 +169,6 @@ export const handleInboundEmail = async (req, res) => {
     const normalizedAmount = Math.round(amount * 100) / 100;
     const rawEmailHash = crypto.createHash("sha256").update(raw).digest("hex");
 
-    // 4. Acquire atomic processing lock on Transaction (unique index on utr)
     let lockAcquired = false;
     try {
       await Transaction.create({
@@ -189,7 +183,6 @@ export const handleInboundEmail = async (req, res) => {
     } catch (err) {
       if (err.code !== 11000) throw err;
 
-      // Only reclaim if the previous attempt failed transiently or its lock went stale
       const staleBefore = new Date(now.getTime() - PROCESSING_STALE_MS);
       const reclaimed = await Transaction.findOneAndUpdate(
         {
@@ -219,8 +212,6 @@ export const handleInboundEmail = async (req, res) => {
     }
 
     try {
-      // Guard: if a prior attempt already updated a PaymentRequest with this utr before failing
-      // to finalize Transaction, reconcile Transaction state and never pay a second request.
       const existingPaid = await PaymentRequest.findOne({ utr }).lean();
       if (existingPaid) {
         const reconciledResult = existingPaid.status === "late_paid" ? "late" : "matched";
@@ -246,12 +237,14 @@ export const handleInboundEmail = async (req, res) => {
 
       const maxCreatedAt = new Date(receivedAt.getTime() + EMAIL_CLOCK_SKEW_MS);
 
-      // 5a. On-time match: pending + 5 min ke andar (with bounded clock skew on createdAt)
+      // An email can be delivered after the 5-minute timer expires even when the
+      // bank's original message timestamp is within the valid payment window.
+      // Allow an already-expired request here only when receivedAt <= expiresAt.
       let request = await PaymentRequest.findOneAndUpdate(
         {
           photographerId: photographer._id,
           amount: normalizedAmount,
-          status: "pending",
+          status: { $in: ["pending", "expired"] },
           createdAt: { $lte: maxCreatedAt },
           expiresAt: { $gte: receivedAt },
         },
@@ -267,7 +260,6 @@ export const handleInboundEmail = async (req, res) => {
         return res.json({ result: "matched", paymentRequestId: request._id });
       }
 
-      // 5b. Late match: request thi par 5 min nikal gaye (bounded to LATE_MATCH_WINDOW_MS)
       const minExpiredAt = new Date(receivedAt.getTime() - LATE_MATCH_WINDOW_MS);
       request = await PaymentRequest.findOneAndUpdate(
         {
@@ -289,7 +281,6 @@ export const handleInboundEmail = async (req, res) => {
         return res.json({ result: "late", paymentRequestId: request._id });
       }
 
-      // 5c. Koi request mili hi nahi
       await Transaction.updateOne(
         { utr },
         { result: "no_match", reason: "no matching request" }
