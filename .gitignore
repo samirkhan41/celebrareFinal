@@ -2,3 +2,4 @@ server/fixtures/slice-sample.eml
 node_modules/
 .env
 .DS_Store
+worker/.wrangler/

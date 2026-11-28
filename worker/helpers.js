@@ -43,6 +43,16 @@ export const postRawEmailToBackend = async ({
 }) => {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const startedAt = Date.now();
+  let targetHost = "unknown";
+  let targetPath = "/";
+  try {
+    const parsedUrl = new URL(url);
+    targetHost = parsedUrl.host;
+    targetPath = parsedUrl.pathname;
+  } catch {
+    // keep fallback host/path
+  }
 
   try {
     const response = await fetch(url, {
@@ -56,11 +66,28 @@ export const postRawEmailToBackend = async ({
       signal: controller.signal,
     });
 
-    // Temporary debugging logs
-    const responseText = await response.clone().text();
+    const durationMs = Date.now() - startedAt;
+    const diag = {
+      host: targetHost,
+      path: targetPath,
+      rawSize: rawBytes?.byteLength ?? 0,
+      status: response.status,
+      durationMs,
+      rndrId: response.headers?.get?.("rndr-id") || null,
+      cfRay: response.headers?.get?.("cf-ray") || null,
+    };
 
-    console.log("BACKEND RESPONSE STATUS:", response.status);
-    console.log("BACKEND RESPONSE BODY:", responseText);
+    if (!response.ok) {
+      const errBody = await response.clone().text().catch(() => "");
+      const safeSnippet = errBody
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 200);
+      console.error("BACKEND ERROR DIAGNOSTIC:", JSON.stringify({ ...diag, snippet: safeSnippet }));
+    } else {
+      console.log("BACKEND RESPONSE DIAGNOSTIC:", JSON.stringify(diag));
+    }
 
     return {
       ok: response.ok,

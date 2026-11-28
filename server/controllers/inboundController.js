@@ -78,6 +78,12 @@ export const handleInboundEmail = async (req, res) => {
       return res.status(400).json({ error: "to and raw required" });
     }
 
+    const rawLength = Buffer.isBuffer(raw) ? raw.length : Buffer.byteLength(String(raw), "utf8");
+    console.log(
+      "INBOUND EMAIL RECEIVED:",
+      JSON.stringify({ isRawBody, rawLength, dkimMode: process.env.DKIM_MODE || "off" })
+    );
+
     await Transaction.init();
 
     // 1. Photographer dhundo (alias se)
@@ -299,6 +305,7 @@ export const handleInboundEmail = async (req, res) => {
       throw matchErr;
     }
   } catch (err) {
+    console.error("INBOUND EMAIL ERROR:", err.message);
     res.status(500).json({ error: err.message });
   }
 };
