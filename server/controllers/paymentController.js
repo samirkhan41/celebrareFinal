@@ -20,7 +20,6 @@ export const createPaymentRequest = async (req, res) => {
     const event = await Event.findById(eventId);
     if (!event) return res.status(404).json({ error: "Event not found" });
 
-    // sirf isi event ki photos allowed
     const count = await Photo.countDocuments({ _id: { $in: photoIds }, eventId });
     if (count !== photoIds.length) {
       return res.status(400).json({ error: "Some photos do not belong to this event" });
@@ -42,7 +41,6 @@ export const createPaymentRequest = async (req, res) => {
     });
 
     const amount = request.amount;
-
     const upiLink = buildUpiLink({
       upiId: photographer.upiId,
       name: photographer.name,
@@ -53,7 +51,7 @@ export const createPaymentRequest = async (req, res) => {
     res.status(201).json({
       paymentRequestId: request._id,
       amount,
-      upiLink, // frontend isse QR banayega
+      upiLink,
       expiresAt,
       status: request.status,
     });
@@ -68,13 +66,13 @@ export const getPaymentStatus = async (req, res) => {
     const request = await PaymentRequest.findById(req.params.id);
     if (!request) return res.status(404).json({ error: "Payment request not found" });
 
-    // 5 min nikal gaye aur abhi bhi pending hai to expired kar do
     if (request.status === "pending" && request.expiresAt <= new Date()) {
       const updated = await PaymentRequest.findOneAndUpdate(
         { _id: request._id, status: "pending", expiresAt: { $lte: new Date() } },
         { $set: { status: "expired" } },
         { returnDocument: "after" }
       );
+
       if (updated) {
         request.status = updated.status;
       } else {
@@ -83,10 +81,25 @@ export const getPaymentStatus = async (req, res) => {
       }
     }
 
+    // Return the UPI link while the request is pending so QR survives page refresh.
+    let upiLink;
+    if (request.status === "pending") {
+      const photographer = await Photographer.findById(request.photographerId);
+      if (photographer) {
+        upiLink = buildUpiLink({
+          upiId: photographer.upiId,
+          name: photographer.name,
+          amount: request.amount,
+          note: `REQ${request._id.toString().slice(-6)}`,
+        });
+      }
+    }
+
     res.json({
       status: request.status,
       amount: request.amount,
       expiresAt: request.expiresAt,
+      ...(upiLink ? { upiLink } : {}),
     });
   } catch (err) {
     res.status(400).json({ error: "Invalid id" });
