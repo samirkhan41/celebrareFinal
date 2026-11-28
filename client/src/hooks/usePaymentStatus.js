@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/axios.js";
 
-// har 3 second mein status poll karta hai, paid/expired/late_paid par ruk jata hai
 export default function usePaymentStatus(paymentRequestId) {
   const [status, setStatus] = useState("pending");
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const timerRef = useRef(null);
-  const mountedRef = useRef(true);
+  const mountedRef = useRef(false);
 
   const fetchStatus = useCallback(
     async (retryDelayMs = 3000) => {
-      if (!paymentRequestId) return null;
+      if (!paymentRequestId || !mountedRef.current) return null;
+
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -28,14 +28,17 @@ export default function usePaymentStatus(paymentRequestId) {
         if (res.data.status === "pending") {
           timerRef.current = setTimeout(() => fetchStatus(3000), retryDelayMs);
         }
+
         return res.data;
       } catch (err) {
         if (!mountedRef.current) return null;
+
         const code = err.response?.status;
         if (code === 400 || code === 404) {
           setError(err.response?.data?.error || "Payment request not found");
           return null;
         }
+
         timerRef.current = setTimeout(() => fetchStatus(3000), 3000);
         return null;
       }
@@ -45,7 +48,11 @@ export default function usePaymentStatus(paymentRequestId) {
 
   useEffect(() => {
     mountedRef.current = true;
+    setStatus("pending");
+    setData(null);
+    setError("");
     fetchStatus(3000);
+
     return () => {
       mountedRef.current = false;
       if (timerRef.current) {
