@@ -19,9 +19,9 @@ const photographerSchema = new mongoose.Schema(
       type: String,
     },
     bankDomains: {
-      type: [String],
-      default: ["hdfcbank.net"]
-    },
+  type: [String],
+  default: ["slice.bank.in"]
+},
     accountLast4: { type: String },
     forwardingConfirmation: {
       code: { type: String },
