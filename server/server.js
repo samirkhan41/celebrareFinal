@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 import cors from "cors";
 import mongoose from "mongoose";
 import path from "path";
-import dbConnect from "./config/db.js";
+import dbConnect, { connectWithRetry } from "./config/db.js";
 import router from "./routes/photographers.js";
 import eventRoutes from "./routes/events.js";
 import paymentRoutes from "./routes/payments.js";
@@ -21,6 +21,14 @@ app.use(cors());
 app.use(express.json({ limit: "5mb" }));
 app.use("/uploads", express.static(path.resolve("uploads")));
 
+app.use("/api", (req, res, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    console.warn("API REQUEST BEFORE DB READY:", JSON.stringify({ method: req.method, path: req.path }));
+    return res.status(503).json({ error: "Database unavailable, please retry" });
+  }
+  next();
+});
+
 app.use("/api/photographers", router);
 app.use("/api/events", eventRoutes);
 app.use("/api/payments", paymentRoutes);
@@ -33,7 +41,8 @@ app.get("/", (req, res) => {
 });
 
 app.get("/health", (req, res) => {
-  res.json({ ok: true, dbConnected: mongoose.connection.readyState === 1 });
+  const dbConnected = mongoose.connection.readyState === 1;
+  res.status(dbConnected ? 200 : 503).json({ ok: dbConnected, dbConnected });
 });
 
 // Safe Express error handler (prevents unhandled middleware errors from dropping connections)
@@ -65,14 +74,20 @@ process.on("uncaughtException", (err) => {
 });
 
 const startServer = async () => {
-  await dbConnect();
   const server = app.listen(port, "0.0.0.0", () => {
     console.log(`Server is Started on port ${port}`);
   });
   // Keep alive longer than upstream Render/Cloudflare proxy timeouts to prevent 502 ECONNRESET races
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
-  server.requestTimeout = 30_000;
+  server.requestTimeout = 60_000;
+
+  try {
+    await dbConnect();
+  } catch (err) {
+    console.error("INITIAL DB CONNECT FAILED (will retry in background):", err?.message || String(err));
+    connectWithRetry().catch(() => {});
+  }
 };
 
 startServer().catch((err) => {

@@ -426,4 +426,50 @@ describe("Part 7.2 — Cloudflare Email Worker + Queue Fallback Tests", () => {
       assert.doesNotMatch(src, /mongoose/);
     }
   });
+
+  it("15. Permanent HTTP 400 in queue consumer acks cleanly instead of retrying infinitely, while HTTP 502 enqueues and retries", async () => {
+    const queue = createMockQueue();
+    globalThis.fetch = async () =>
+      new Response("502 @font-face { font-family: Roobert; }", { status: 502 });
+
+    const direct502 = await worker.email(
+      { to: "ph_abc123@example.com", raw: makeStreamFromBytes(new Uint8Array(SAMPLE_RAW)) },
+      {
+        BACKEND_INBOUND_URL: "https://api.example.com/api/inbound-email",
+        INBOUND_EMAIL_SECRET: "secret-123",
+        INBOUND_EMAIL_QUEUE: queue.binding,
+      },
+      {}
+    );
+    assert.deepEqual(direct502, { queued: true, reason: "http_502" });
+    assert.equal(queue.sent.length, 1);
+
+    let acked = 0;
+    let retried = 0;
+    globalThis.fetch = async () => new Response('{"error":"to and raw required"}', { status: 400 });
+
+    await worker.queue(
+      {
+        messages: [
+          {
+            attempts: 1,
+            body: queue.sent[0],
+            ack: () => {
+              acked += 1;
+            },
+            retry: () => {
+              retried += 1;
+            },
+          },
+        ],
+      },
+      {
+        BACKEND_INBOUND_URL: "https://api.example.com/api/inbound-email",
+        INBOUND_EMAIL_SECRET: "secret-123",
+      },
+      {}
+    );
+    assert.equal(acked, 1);
+    assert.equal(retried, 0);
+  });
 });

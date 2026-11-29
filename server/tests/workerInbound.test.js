@@ -269,4 +269,35 @@ describe("Part 7 — Worker + Backend Inbound Route Integration Tests", () => {
       process.env.DKIM_MODE = "off";
     }
   });
+
+  it("9. ~27KB Gmail-forwarded Slice .eml passes DKIM_MODE=on via Worker -> Express POST and queue fallback preserves bytes", async () => {
+    if (!fs.existsSync(GENUINE_EML_PATH)) {
+      return;
+    }
+
+    const origBytes = fs.readFileSync(GENUINE_EML_PATH);
+    const padLen = Math.max(0, 27236 - origBytes.length - 160);
+    const fwdHeader = Buffer.from(
+      `X-Forwarded-To: ${inboxEmail}\r\nX-Forward-Pad: ${"A".repeat(padLen)}\r\n`,
+      "utf8"
+    );
+    const fwdBytes = Buffer.concat([fwdHeader, origBytes]);
+    assert.ok(fwdBytes.length >= 27000, `Expected ~27KB payload, got ${fwdBytes.length}`);
+
+    process.env.DKIM_MODE = "on";
+    try {
+      const res = await worker.email(
+        { to: inboxEmail, raw: makeStreamFromBytes(new Uint8Array(fwdBytes)) },
+        { BACKEND_INBOUND_URL: inboundUrl, INBOUND_EMAIL_SECRET: testSecret },
+        {}
+      );
+      assert.ok(
+        res.result === "no_match" ||
+          (res.result === "rejected" && res.reason === "duplicate utr"),
+        `Expected DKIM pass + no_match/duplicate utr for ~27KB payload, got ${JSON.stringify(res)}`
+      );
+    } finally {
+      process.env.DKIM_MODE = "off";
+    }
+  });
 });

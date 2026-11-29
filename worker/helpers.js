@@ -40,6 +40,8 @@ export const postRawEmailToBackend = async ({
   to,
   rawBytes,
   timeoutMs,
+  mode = "direct",
+  attempt = 1,
 }) => {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -68,6 +70,8 @@ export const postRawEmailToBackend = async ({
 
     const durationMs = Date.now() - startedAt;
     const diag = {
+      mode,
+      attempt,
       host: targetHost,
       path: targetPath,
       rawSize: rawBytes?.byteLength ?? 0,

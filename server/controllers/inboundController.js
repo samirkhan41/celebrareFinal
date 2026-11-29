@@ -88,9 +88,16 @@ export const handleInboundEmail = async (req, res) => {
     }
 
     const rawLength = Buffer.isBuffer(raw) ? raw.length : Buffer.byteLength(String(raw), "utf8");
+    const contentType = String(req.headers?.["content-type"] || "").split(";")[0].trim() || null;
     console.log(
       "INBOUND EMAIL RECEIVED:",
-      JSON.stringify({ isRawBody, rawLength, dkimMode: process.env.DKIM_MODE || "off" })
+      JSON.stringify({
+        isRawBody,
+        rawLength,
+        contentType,
+        hasEmailTo: Boolean(to),
+        dkimMode: process.env.DKIM_MODE || "off",
+      })
     );
 
     await Transaction.init();

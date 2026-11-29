@@ -44,6 +44,8 @@ export default {
         to: message.to,
         rawBytes,
         timeoutMs: directTimeoutMs,
+        mode: "direct",
+        attempt: 1,
       });
 
       if (result.ok) {
@@ -117,6 +119,7 @@ export default {
         continue;
       }
 
+      const attempt = msg.attempts ?? 1;
       try {
         const result = await postRawEmailToBackend({
           url: env.BACKEND_INBOUND_URL,
@@ -124,6 +127,8 @@ export default {
           to: body.to,
           rawBytes,
           timeoutMs: queueTimeoutMs,
+          mode: "queue",
+          attempt,
         });
 
         if (result.ok) {
@@ -131,14 +136,21 @@ export default {
           continue;
         }
 
-        // Do not silently acknowledge 401/403/4xx or 5xx/429; retry so unresolved errors move to DLQ.
+        // Permanent malformed-request errors cannot succeed on retry; ack so they don't loop.
+        if (result.status === 400) {
+          console.error(`Queue inbound delivery permanent HTTP 400 (attempt ${attempt}); acking`);
+          msg.ack();
+          continue;
+        }
+
+        // Retry 401/403/429/5xx cleanly up to max_retries before moving to DLQ.
         console.error(
-          `Queue inbound delivery failed with HTTP ${result.status} (attempt ${msg.attempts ?? 1})`
+          `Queue inbound delivery failed with HTTP ${result.status} (attempt ${attempt})`
         );
         msg.retry({ delaySeconds: QUEUE_RETRY_DELAY_SECONDS });
       } catch (err) {
         const kind = err.name === "AbortError" ? "timeout" : "network_error";
-        console.error(`Queue inbound delivery error (${kind}, attempt ${msg.attempts ?? 1})`);
+        console.error(`Queue inbound delivery error (${kind}, attempt ${attempt})`);
         msg.retry({ delaySeconds: QUEUE_RETRY_DELAY_SECONDS });
       }
     }
