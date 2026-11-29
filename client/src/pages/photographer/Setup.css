@@ -1,0 +1,447 @@
+.cs-page {
+  min-block-size: 100dvb;
+  background: radial-gradient(circle at top left, #eef2ff 0%, #f8fafc 45%, #f1f5f9 100%);
+  color: #0f172a;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  padding: 20px 16px 40px;
+  box-sizing: border-box;
+}
+
+.cs-container {
+  max-inline-size: 980px;
+  margin-inline: auto;
+}
+
+.cs-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 22px;
+}
+
+.cs-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+  color: #0f172a;
+  text-decoration: none;
+}
+
+.cs-brand-mark {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #1d154a 0%, #4c1d95 100%);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.cs-nav-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.cs-nav-badge {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.cs-nav-link {
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.cs-nav-link:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.cs-shell {
+  border-radius: 20px;
+  overflow: clip;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 24px 60px rgb(15 23 42 / 0.12);
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 820px) {
+  .cs-shell {
+    grid-template-columns: minmax(290px, 0.9fr) minmax(360px, 1.2fr);
+  }
+}
+
+.cs-brand-panel {
+  background: linear-gradient(155deg, #0b1332 0%, #1c164c 55%, #311761 100%);
+  color: #f8fafc;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  min-inline-size: 0;
+}
+
+@media (min-width: 820px) {
+  .cs-brand-panel,
+  .cs-main-panel {
+    padding: 34px 32px;
+  }
+}
+
+.cs-pill {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  color: #e0e7ff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.cs-hero-heading {
+  margin: 12px 0 8px;
+  font-size: clamp(1.35rem, 1.05rem + 1.2vw, 1.85rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.cs-hero-copy {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+
+.cs-feature-list {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cs-feature-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.08);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  font-size: 0.87rem;
+  line-height: 1.45;
+  color: #e2e8f0;
+}
+
+.cs-feature-num {
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: rgb(167 139 250 / 0.25);
+  color: #e9d5ff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.cs-brand-footer {
+  border-block-start: 1px solid rgb(255 255 255 / 0.12);
+  padding-block-start: 14px;
+  font-size: 0.78rem;
+  color: #94a3b8;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cs-main-panel {
+  background: #ffffff;
+  padding: 28px 24px;
+  min-inline-size: 0;
+}
+
+.cs-panel-title {
+  margin: 0 0 6px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cs-panel-sub {
+  margin: 0 0 20px;
+  color: #475569;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.cs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-block-end: 16px;
+}
+
+.cs-label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.cs-input,
+.cs-select {
+  font: inherit;
+  font-size: max(1rem, 1em);
+  min-block-size: 46px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  box-sizing: border-box;
+  inline-size: 100%;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cs-input:focus-visible,
+.cs-select:focus-visible,
+.cs-btn-primary:focus-visible,
+.cs-btn-secondary:focus-visible,
+.cs-copy-btn:focus-visible,
+.cs-nav-link:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.cs-input:user-invalid {
+  border-color: #dc2626;
+  background-color: #fef2f2;
+}
+
+.cs-hint {
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.cs-btn-primary,
+.cs-btn-secondary {
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  min-block-size: 46px;
+  padding: 11px 18px;
+  border-radius: 11px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+.cs-btn-full {
+  inline-size: 100%;
+}
+
+.cs-btn-primary {
+  border: 0;
+  background: linear-gradient(135deg, #1d154a 0%, #4c1d95 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgb(29 21 74 / 0.22);
+}
+
+.cs-btn-primary:hover:not(:disabled) {
+  opacity: 0.95;
+}
+
+.cs-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cs-btn-secondary {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.cs-btn-secondary:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.cs-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cs-alert {
+  padding: 14px;
+  border-radius: 12px;
+  margin-block-end: 16px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.cs-alert-warning {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.cs-alert-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.cs-alert-success {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+}
+
+.cs-conflict-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-block-start: 12px;
+}
+
+.cs-profile-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-block-end: 16px;
+}
+
+.cs-meta-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-inline-size: 0;
+}
+
+.cs-meta-label {
+  display: block;
+  font-size: 0.75rem;
+  color: #64748b;
+  margin-block-end: 2px;
+}
+
+.cs-meta-value {
+  font-weight: 600;
+  font-size: 0.92rem;
+  word-break: break-word;
+}
+
+.cs-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88rem;
+  word-break: break-all;
+}
+
+.cs-inbox-box {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-block-end: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cs-copy-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cs-copy-btn {
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  min-inline-size: 80px;
+  min-block-size: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.cs-copy-btn:hover {
+  background: #f1f5f9;
+}
+
+.cs-copy-status {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #166534;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.cs-copy-btn[data-copied="true"] + .cs-copy-status {
+  opacity: 1;
+}
+
+.cs-steps {
+  margin: 0 0 16px;
+  padding-inline-start: 20px;
+  color: #334155;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.cs-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block-start: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-input,
+  .cs-select,
+  .cs-copy-status {
+    transition: none;
+  }
+}
