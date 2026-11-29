@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/axios.js";
 
@@ -5,12 +6,13 @@ export default function usePaymentStatus(paymentRequestId) {
   const [status, setStatus] = useState("pending");
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+
   const timerRef = useRef(null);
   const mountedRef = useRef(false);
 
   const fetchStatus = useCallback(
     async (retryDelayMs = 3000) => {
-      if (!paymentRequestId || !mountedRef.current) return null;
+     if (!paymentRequestId || !mountedRef.current) return null;
 
       if (timerRef.current) {
         clearTimeout(timerRef.current);
@@ -18,7 +20,10 @@ export default function usePaymentStatus(paymentRequestId) {
       }
 
       try {
-        const res = await api.get(`/api/payments/${paymentRequestId}/status`);
+        const res = await api.get(
+          `/api/payments/${paymentRequestId}/status`
+        );
+
         if (!mountedRef.current) return null;
 
         setData(res.data);
@@ -26,7 +31,10 @@ export default function usePaymentStatus(paymentRequestId) {
         setError("");
 
         if (res.data.status === "pending") {
-          timerRef.current = setTimeout(() => fetchStatus(3000), retryDelayMs);
+          timerRef.current = setTimeout(
+            () => fetchStatus(3000),
+            retryDelayMs
+          );
         }
 
         return res.data;
@@ -34,12 +42,19 @@ export default function usePaymentStatus(paymentRequestId) {
         if (!mountedRef.current) return null;
 
         const code = err.response?.status;
+
         if (code === 400 || code === 404) {
-          setError(err.response?.data?.error || "Payment request not found");
+          setError(
+            err.response?.data?.error || "Payment request not found"
+          );
           return null;
         }
 
-        timerRef.current = setTimeout(() => fetchStatus(3000), 3000);
+        timerRef.current = setTimeout(
+          () => fetchStatus(3000),
+          3000
+        );
+
         return null;
       }
     },
@@ -48,13 +63,16 @@ export default function usePaymentStatus(paymentRequestId) {
 
   useEffect(() => {
     mountedRef.current = true;
-    setStatus("pending");
+
     setData(null);
+    setStatus("pending");
     setError("");
+
     fetchStatus(3000);
 
     return () => {
       mountedRef.current = false;
+
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -62,7 +80,15 @@ export default function usePaymentStatus(paymentRequestId) {
     };
   }, [fetchStatus]);
 
-  const refresh = useCallback(() => fetchStatus(500), [fetchStatus]);
+  const refresh = useCallback(
+    () => fetchStatus(500),
+    [fetchStatus]
+  );
 
-  return { status, data, error, refresh };
+  return {
+    status,
+    data,
+    error,
+    refresh,
+  };
 }

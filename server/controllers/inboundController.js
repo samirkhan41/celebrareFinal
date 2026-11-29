@@ -65,8 +65,16 @@ const isGmailForwardingConfirmation = (mail, senderAddress) =>
   senderAddress === GMAIL_FORWARDING_SENDER &&
   GMAIL_FORWARDING_SUBJECT_RE.test(mail?.subject || "");
 
+const logInboundOutcome = (startedAt, details) => {
+  console.log(
+    "INBOUND EMAIL RESULT:",
+    JSON.stringify({ ...details, durationMs: Date.now() - startedAt })
+  );
+};
+
 // POST /api/inbound-email   raw message/rfc822 (with x-email-to header) or JSON { to, raw }
 export const handleInboundEmail = async (req, res) => {
+  const startedAt = Date.now();
   try {
     const isRawBody = Buffer.isBuffer(req.body);
     const to = isRawBody
@@ -75,6 +83,7 @@ export const handleInboundEmail = async (req, res) => {
     const raw = isRawBody ? req.body : req.body?.raw;
 
     if (!to || !raw || (Buffer.isBuffer(raw) && raw.length === 0)) {
+      logInboundOutcome(startedAt, { result: "bad_request", reason: "to and raw required" });
       return res.status(400).json({ error: "to and raw required" });
     }
 
@@ -88,7 +97,10 @@ export const handleInboundEmail = async (req, res) => {
 
     const alias = extractEmailAddress(to).split("@")[0];
     const photographer = await Photographer.findOne({ inboxAlias: alias });
-    if (!photographer) return res.json({ result: "rejected", reason: "unknown inbox" });
+    if (!photographer) {
+      logInboundOutcome(startedAt, { result: "rejected", reason: "unknown inbox" });
+      return res.json({ result: "rejected", reason: "unknown inbox" });
+    }
 
     const mail = await simpleParser(raw);
     const senderAddress = (mail.from?.value?.[0]?.address || "").trim().toLowerCase();
@@ -98,12 +110,22 @@ export const handleInboundEmail = async (req, res) => {
       if (process.env.DKIM_MODE === "on") {
         const googleDkim = await verifyDkim(raw, ["google.com"]);
         if (!googleDkim.ok) {
+          logInboundOutcome(startedAt, {
+            result: "rejected",
+            reason: `dkim failed: ${googleDkim.reason}`,
+            senderDomain,
+          });
           return res.json({ result: "rejected", reason: `dkim failed: ${googleDkim.reason}` });
         }
       }
 
       const { code, link } = extractGmailForwardingConfirmation(mail);
       if (!code && !link) {
+        logInboundOutcome(startedAt, {
+          result: "rejected",
+          reason: "gmail confirmation details not found",
+          senderDomain,
+        });
         return res.json({ result: "rejected", reason: "gmail confirmation details not found" });
       }
 
@@ -120,6 +142,13 @@ export const handleInboundEmail = async (req, res) => {
         }
       );
 
+      logInboundOutcome(startedAt, {
+        result: "gmail_confirmation",
+        photographerId: photographer._id,
+        hasCode: Boolean(code),
+        hasLink: Boolean(link),
+        senderDomain,
+      });
       return res.json({
         result: "gmail_confirmation",
         photographerId: photographer._id,
@@ -139,22 +168,50 @@ export const handleInboundEmail = async (req, res) => {
     );
     if (!trusted) {
       console.log("UNTRUSTED:", senderDomain, mail.subject);
+      logInboundOutcome(startedAt, {
+        result: "rejected",
+        reason: `untrusted sender: ${senderDomain}`,
+        senderDomain,
+      });
       return res.json({ result: "rejected", reason: `untrusted sender: ${senderDomain}` });
     }
 
     if (process.env.DKIM_MODE === "on") {
       const dkim = await verifyDkim(raw, trustedDomains);
       if (!dkim.ok) {
+        logInboundOutcome(startedAt, {
+          result: "rejected",
+          reason: `dkim failed: ${dkim.reason}`,
+          senderDomain,
+        });
         return res.json({ result: "rejected", reason: `dkim failed: ${dkim.reason}` });
       }
     }
 
     const { isCredit, amount, utr, accountLast4 } = extractAndParseBankEmail(mail);
-    if (!isCredit) return res.json({ result: "rejected", reason: "not a credit email" });
-    if (!amount || !utr) return res.json({ result: "rejected", reason: "amount/utr not found" });
+    if (!isCredit) {
+      logInboundOutcome(startedAt, { result: "rejected", reason: "not a credit email", senderDomain });
+      return res.json({ result: "rejected", reason: "not a credit email" });
+    }
+    if (!amount || !utr) {
+      logInboundOutcome(startedAt, {
+        result: "rejected",
+        reason: "amount/utr not found",
+        senderDomain,
+        hasAmount: Boolean(amount),
+        hasUtr: Boolean(utr),
+      });
+      return res.json({ result: "rejected", reason: "amount/utr not found" });
+    }
 
     const expectedLast4 = photographer.accountLast4?.replace(/\D/g, "").slice(-4);
     if (expectedLast4 && accountLast4 && accountLast4 !== expectedLast4) {
+      logInboundOutcome(startedAt, {
+        result: "rejected",
+        reason: "account last4 mismatch",
+        senderDomain,
+        amount,
+      });
       return res.json({ result: "rejected", reason: "account last4 mismatch" });
     }
 
@@ -206,6 +263,12 @@ export const handleInboundEmail = async (req, res) => {
       );
 
       if (!reclaimed) {
+        logInboundOutcome(startedAt, {
+          result: "rejected",
+          reason: "duplicate utr",
+          amount: normalizedAmount,
+          senderDomain,
+        });
         return res.json({ result: "rejected", reason: "duplicate utr" });
       }
       lockAcquired = true;
@@ -223,6 +286,12 @@ export const handleInboundEmail = async (req, res) => {
             reason: reconciledResult === "late" ? "arrived after 5 minutes" : null,
           }
         );
+        logInboundOutcome(startedAt, {
+          result: "rejected",
+          reason: "duplicate utr",
+          amount: normalizedAmount,
+          senderDomain,
+        });
         return res.json({ result: "rejected", reason: "duplicate utr" });
       }
 
@@ -232,6 +301,12 @@ export const handleInboundEmail = async (req, res) => {
           { utr },
           { result: "no_match", reason: "email outside matching window" }
         );
+        logInboundOutcome(startedAt, {
+          result: "no_match",
+          reason: "email outside matching window",
+          amount: normalizedAmount,
+          senderDomain,
+        });
         return res.json({ result: "no_match" });
       }
 
@@ -257,6 +332,12 @@ export const handleInboundEmail = async (req, res) => {
           { utr },
           { result: "matched", paymentRequestId: request._id, reason: null }
         );
+        logInboundOutcome(startedAt, {
+          result: "matched",
+          paymentRequestId: request._id,
+          amount: normalizedAmount,
+          senderDomain,
+        });
         return res.json({ result: "matched", paymentRequestId: request._id });
       }
 
@@ -278,6 +359,12 @@ export const handleInboundEmail = async (req, res) => {
           { utr },
           { result: "late", paymentRequestId: request._id, reason: "arrived after 5 minutes" }
         );
+        logInboundOutcome(startedAt, {
+          result: "late",
+          paymentRequestId: request._id,
+          amount: normalizedAmount,
+          senderDomain,
+        });
         return res.json({ result: "late", paymentRequestId: request._id });
       }
 
@@ -285,6 +372,12 @@ export const handleInboundEmail = async (req, res) => {
         { utr },
         { result: "no_match", reason: "no matching request" }
       );
+      logInboundOutcome(startedAt, {
+        result: "no_match",
+        reason: "no matching request",
+        amount: normalizedAmount,
+        senderDomain,
+      });
       res.json({ result: "no_match" });
     } catch (matchErr) {
       if (lockAcquired) {

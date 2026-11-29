@@ -1,3 +1,4 @@
+
 import PaymentRequest from "../models/PaymentRequest.js";
 import Photographer from "../models/Photographer.js";
 import Event from "../models/Event.js";
@@ -13,20 +14,44 @@ export const createPaymentRequest = async (req, res) => {
   try {
     const { eventId, guestId, photoIds } = req.body;
 
-    if (!eventId || !guestId || !Array.isArray(photoIds) || photoIds.length === 0) {
-      return res.status(400).json({ error: "eventId, guestId, photoIds required" });
+    if (
+      !eventId ||
+      !guestId ||
+      !Array.isArray(photoIds) ||
+      photoIds.length === 0
+    ) {
+      return res.status(400).json({
+        error: "eventId, guestId, photoIds required",
+      });
     }
 
     const event = await Event.findById(eventId);
-    if (!event) return res.status(404).json({ error: "Event not found" });
 
-    const count = await Photo.countDocuments({ _id: { $in: photoIds }, eventId });
-    if (count !== photoIds.length) {
-      return res.status(400).json({ error: "Some photos do not belong to this event" });
+    if (!event) {
+      return res.status(404).json({ error: "Event not found" });
     }
 
-    const photographer = await Photographer.findById(event.photographerId);
-    if (!photographer) return res.status(404).json({ error: "Photographer not found" });
+    // Sirf isi event ki photos allowed
+    const count = await Photo.countDocuments({
+      _id: { $in: photoIds },
+      eventId,
+    });
+
+    if (count !== photoIds.length) {
+      return res.status(400).json({
+        error: "Some photos do not belong to this event",
+      });
+    }
+
+    const photographer = await Photographer.findById(
+      event.photographerId
+    );
+
+    if (!photographer) {
+      return res.status(404).json({
+        error: "Photographer not found",
+      });
+    }
 
     const baseAmount = event.pricePerPhoto * photoIds.length;
     const expiresAt = new Date(Date.now() + FIVE_MIN);
@@ -41,6 +66,7 @@ export const createPaymentRequest = async (req, res) => {
     });
 
     const amount = request.amount;
+
     const upiLink = buildUpiLink({
       upiId: photographer.upiId,
       name: photographer.name,
@@ -48,7 +74,7 @@ export const createPaymentRequest = async (req, res) => {
       note: `REQ${request._id.toString().slice(-6)}`,
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       paymentRequestId: request._id,
       amount,
       upiLink,
@@ -56,7 +82,9 @@ export const createPaymentRequest = async (req, res) => {
       status: request.status,
     });
   } catch (err) {
-    res.status(err.statusCode || 500).json({ error: err.message });
+    return res.status(err.statusCode || 500).json({
+      error: err.message,
+    });
   }
 };
 
@@ -64,27 +92,51 @@ export const createPaymentRequest = async (req, res) => {
 export const getPaymentStatus = async (req, res) => {
   try {
     const request = await PaymentRequest.findById(req.params.id);
-    if (!request) return res.status(404).json({ error: "Payment request not found" });
 
-    if (request.status === "pending" && request.expiresAt <= new Date()) {
+    if (!request) {
+      return res.status(404).json({
+        error: "Payment request not found",
+      });
+    }
+
+    // 5-minute expiry unchanged
+    if (
+      request.status === "pending" &&
+      request.expiresAt <= new Date()
+    ) {
       const updated = await PaymentRequest.findOneAndUpdate(
-        { _id: request._id, status: "pending", expiresAt: { $lte: new Date() } },
-        { $set: { status: "expired" } },
-        { returnDocument: "after" }
+        {
+          _id: request._id,
+          status: "pending",
+          expiresAt: { $lte: new Date() },
+        },
+        {
+          $set: { status: "expired" },
+        },
+        {
+          returnDocument: "after",
+        }
       );
 
       if (updated) {
         request.status = updated.status;
       } else {
         const latest = await PaymentRequest.findById(request._id);
-        if (latest) request.status = latest.status;
+
+        if (latest) {
+          request.status = latest.status;
+        }
       }
     }
 
-    // Return the UPI link while the request is pending so QR survives page refresh.
+    // Refresh ke baad pending payment ka UPI link regenerate karo
     let upiLink;
+
     if (request.status === "pending") {
-      const photographer = await Photographer.findById(request.photographerId);
+      const photographer = await Photographer.findById(
+        request.photographerId
+      );
+
       if (photographer) {
         upiLink = buildUpiLink({
           upiId: photographer.upiId,
@@ -95,13 +147,17 @@ export const getPaymentStatus = async (req, res) => {
       }
     }
 
-    res.json({
+    return res.json({
       status: request.status,
       amount: request.amount,
       expiresAt: request.expiresAt,
       ...(upiLink ? { upiLink } : {}),
     });
   } catch (err) {
-    res.status(400).json({ error: "Invalid id" });
+    console.error("Payment status error:", err);
+
+    return res.status(400).json({
+      error: "Invalid id",
+    });
   }
 };

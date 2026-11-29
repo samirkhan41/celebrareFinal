@@ -132,11 +132,13 @@ export default {
         }
 
         // Do not silently acknowledge 401/403/4xx or 5xx/429; retry so unresolved errors move to DLQ.
-        console.error(`Queue inbound delivery failed with HTTP ${result.status}`);
+        console.error(
+          `Queue inbound delivery failed with HTTP ${result.status} (attempt ${msg.attempts ?? 1})`
+        );
         msg.retry({ delaySeconds: QUEUE_RETRY_DELAY_SECONDS });
       } catch (err) {
         const kind = err.name === "AbortError" ? "timeout" : "network_error";
-        console.error(`Queue inbound delivery error (${kind})`);
+        console.error(`Queue inbound delivery error (${kind}, attempt ${msg.attempts ?? 1})`);
         msg.retry({ delaySeconds: QUEUE_RETRY_DELAY_SECONDS });
       }
     }

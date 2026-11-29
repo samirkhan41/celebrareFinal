@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import api from "../../api/axios.js";
 
 const BANKS = {
@@ -136,6 +137,23 @@ export default function Setup() {
         <p style={{ fontSize: 13, color: "#666" }}>
           Photographer ID: <code>{result.photographerId}</code> (event banane mein kaam aayegi)
         </p>
+
+        <div style={{ marginTop: 16 }}>
+          <Link
+            to="/photographer/dashboard"
+            style={{
+              display: "inline-block",
+              padding: "10px 16px",
+              background: "#18181b",
+              color: "#fff",
+              borderRadius: 8,
+              textDecoration: "none",
+              fontWeight: 600,
+            }}
+          >
+            Event Dashboard kholo →
+          </Link>
+        </div>
       </div>
     );
   }

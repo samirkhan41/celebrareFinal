@@ -94,7 +94,7 @@ const extractCreditAmount = (text) => {
 
 const extractRrnOrUtr = (text) => {
   const match = text.match(
-    /(?:\bRRN\b|\bUTR(?:\s*No\.?)?|\bUPI\s*Ref(?:erence)?(?:\s*No\.?)?|\bRef(?:erence)?\s*No\.?|\bTransaction\s*(?:ID|Ref(?:erence)?))\s*[:.\-\s#]*\s*(?=[A-Za-z0-9]*\d)([A-Za-z0-9]{8,30})\b/i
+    /(?:\bRRN(?:\s*(?:No\.?|Number))?\b|\bUTR(?:\s*(?:No\.?|Number))?\b|\bUPI\s*Ref(?:erence)?(?:\s*(?:No\.?|Number|ID))?\b|\bRef(?:erence)?\s*(?:No\.?|Number)\b|\bTransaction\s*(?:ID|Ref(?:erence)?(?:\s*(?:No\.?|Number))?)\b)\s*[:.\-\s#]*\s*(?=[A-Za-z0-9]*\d)([A-Za-z0-9]{8,30})\b/i
   );
   return match ? match[1] : null;
 };

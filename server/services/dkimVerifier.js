@@ -1,8 +1,12 @@
-import { authenticate } from "mailauth";
+import { dkimVerify } from "mailauth";
 
 export const verifyDkim = async (raw, trustedDomains) => {
   try {
-    const { dkim } = await authenticate(raw, { trustReceived: true });
+    if (!raw || (Buffer.isBuffer(raw) && raw.length === 0)) {
+      return { ok: false, reason: "empty raw email" };
+    }
+
+    const dkim = await dkimVerify(raw);
     const results = dkim?.results || [];
 
     if (results.length === 0 || results.every((r) => r.status?.result === "none")) {
