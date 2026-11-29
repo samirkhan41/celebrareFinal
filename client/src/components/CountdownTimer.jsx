@@ -6,7 +6,7 @@ const getRemainingMs = (expiresAt) => {
   return Math.max(0, target - Date.now());
 };
 
-export default function CountdownTimer({ expiresAt, onExpire }) {
+export default function CountdownTimer({ expiresAt, onExpire, className = "" }) {
   const [left, setLeft] = useState(() => getRemainingMs(expiresAt));
   const onExpireRef = useRef(onExpire);
   const expiredFiredRef = useRef(false);
@@ -43,9 +43,14 @@ export default function CountdownTimer({ expiresAt, onExpire }) {
 
   const min = Math.floor(left / 60000);
   const sec = Math.floor((left % 60000) / 1000);
+  const isUrgent = left < 60000;
 
   return (
-    <h2 style={{ color: left < 60000 ? "red" : "black" }}>
+    <h2
+      className={className || undefined}
+      data-urgent={isUrgent ? "true" : "false"}
+      style={className ? undefined : { color: isUrgent ? "red" : "black" }}
+    >
       {String(min).padStart(2, "0")}:{String(sec).padStart(2, "0")}
     </h2>
   );

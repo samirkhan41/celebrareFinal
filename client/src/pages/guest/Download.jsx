@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import api from "../../api/axios.js";
+import "./Download.css";
 
 export default function Download() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [photos, setPhotos] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -62,12 +65,15 @@ export default function Download() {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
   };
 
-  const handleDownloadOne = async (url, index) => {
+  const handleDownloadOne = async (photo, index) => {
     try {
       setError("");
-      await downloadOne(url, index);
+      setDownloadingId(photo._id);
+      await downloadOne(photo.url, index);
     } catch (err) {
       setError(err.message || "Download fail ho gaya");
+    } finally {
+      setDownloadingId("");
     }
   };
 
@@ -86,48 +92,127 @@ export default function Download() {
     }
   };
 
-  if (loading) return <p style={{ padding: 20 }}>Loading...</p>;
+  const headerBar = (
+    <header className="cd-topbar">
+      <div className="cd-brand">
+        <span className="cd-brand-mark" aria-hidden="true">
+          C
+        </span>
+        <span>Celebrare</span>
+      </div>
+      <span className="cd-nav-badge">Original High-Resolution Delivery</span>
+    </header>
+  );
+
+  if (loading) {
+    return (
+      <main className="cd-page">
+        <div className="cd-container">
+          {headerBar}
+          <div className="cd-state-card">
+            <p style={{ margin: 0, color: "#475569" }}>Loading your unlocked photos...</p>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   if (error && photos.length === 0) {
-    return <p style={{ padding: 20, color: "red" }}>{error}</p>;
+    return (
+      <main className="cd-page">
+        <div className="cd-container">
+          {headerBar}
+          <div className="cd-state-card cd-state-error" role="alert">
+            <h2 style={{ marginTop: 0, color: "#991b1b" }}>Unable to Unlock Photos</h2>
+            <p style={{ marginBottom: 0, color: "#991b1b" }}>{error}</p>
+            <button
+              type="button"
+              className="cd-state-btn"
+              onClick={() => navigate(-1)}
+            >
+              Go Back
+            </button>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", padding: 20 }}>
-      <h2>🎉 Aapki photos ({photos.length})</h2>
+    <main className="cd-page">
+      <div className="cd-container">
+        {headerBar}
 
-      {error && <p style={{ color: "red" }}>{error}</p>}
-
-      <button
-        onClick={downloadAll}
-        disabled={downloading || photos.length === 0}
-        style={{ padding: "10px 20px", marginBottom: 16 }}
-      >
-        {downloading ? "Downloading..." : "Sab download karo"}
-      </button>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-          gap: 12,
-        }}
-      >
-        {photos.map((photo, index) => (
-          <div key={photo._id}>
-            <img
-              src={photo.url}
-              alt={`Event photo ${index + 1}`}
-              style={{ width: "100%", borderRadius: 8 }}
-            />
-            <button
-              onClick={() => handleDownloadOne(photo.url, index)}
-              style={{ width: "100%", marginTop: 6 }}
-            >
-              Download
-            </button>
+        <section className="cd-hero" aria-label="Payment confirmation and download summary">
+          <div className="cd-hero-main">
+            <span className="cd-success-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M20 6L9 17L4 12"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+            <div>
+              <h1 className="cd-hero-title">Payment Successful!</h1>
+              <p className="cd-hero-subtitle">Your original photos are ready to download</p>
+              <span className="cd-count-pill">
+                {photos.length} {photos.length === 1 ? "Photo Unlocked" : "Photos Unlocked"}
+              </span>
+            </div>
           </div>
-        ))}
+
+          <button
+            type="button"
+            className="cd-download-all-btn"
+            onClick={downloadAll}
+            disabled={downloading || photos.length === 0}
+          >
+            {downloading ? "Downloading All..." : "Download All Photos"}
+          </button>
+        </section>
+
+        {error && (
+          <div className="cd-error-banner" role="alert">
+            {error}
+          </div>
+        )}
+
+        <section className="cd-grid" aria-label="Unlocked original photos">
+          {photos.map((photo, index) => (
+            <article className="cd-photo-card" key={photo._id}>
+              <div className="cd-media-wrap">
+                <img
+                  src={photo.url}
+                  alt={`Unlocked original photo ${index + 1}`}
+                  loading="lazy"
+                />
+              </div>
+              <div className="cd-card-body">
+                <div className="cd-card-meta">
+                  <span className="cd-card-title">Photo #{index + 1}</span>
+                  <span className="cd-orig-tag">Original</span>
+                </div>
+                <button
+                  type="button"
+                  className="cd-download-one-btn"
+                  disabled={downloading || downloadingId === photo._id}
+                  onClick={() => handleDownloadOne(photo, index)}
+                >
+                  {downloadingId === photo._id ? "Downloading..." : "Download"}
+                </button>
+              </div>
+            </article>
+          ))}
+        </section>
       </div>
-    </div>
+
+      <footer className="cd-footer">
+        Thank you for using Celebrare · Your high-resolution event memories, delivered securely.
+      </footer>
+    </main>
   );
 }
