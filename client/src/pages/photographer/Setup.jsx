@@ -1,39 +1,101 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../../api/axios.js";
 
 const BANKS = {
+  SLICE: ["slice.bank.in"],
   HDFC: ["hdfcbank.net"],
   SBI: ["sbi.co.in"],
   ICICI: ["icicibank.com"],
-  SLICE: ["slice.bank.in"]
 };
 
 export default function Setup() {
-  const [form, setForm] = useState({ name: "", upiId: "", bank: "HDFC", accountLast4: "" });
+  const [savedId, setSavedId] = useState(
+    () => localStorage.getItem("photographerId")?.trim() || ""
+  );
+  const [form, setForm] = useState({ name: "", upiId: "", bank: "SLICE", accountLast4: "" });
   const [result, setResult] = useState(null);
+  const [existingLoading, setExistingLoading] = useState(() =>
+    Boolean(localStorage.getItem("photographerId")?.trim())
+  );
+  const [existingError, setExistingError] = useState("");
+  const [showNewForm, setShowNewForm] = useState(
+    () => !localStorage.getItem("photographerId")?.trim()
+  );
+  const [duplicateConflict, setDuplicateConflict] = useState(false);
+
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   const [codeCopied, setCodeCopied] = useState(false);
 
-  const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  const loadExistingProfile = useCallback(async (id) => {
+    if (!id) {
+      setExistingLoading(false);
+      setResult(null);
+      setShowNewForm(true);
+      return;
+    }
 
-  const submit = async () => {
+    setExistingLoading(true);
+    setExistingError("");
+    try {
+      const res = await api.get(`/api/photographers/${id}`);
+      setResult(res.data);
+      const fc = res.data?.forwardingConfirmation;
+      setConfirmation(fc && (fc.code || fc.link) ? fc : null);
+      setShowNewForm(false);
+    } catch (err) {
+      setResult(null);
+      setExistingError(
+        err.response?.data?.error ||
+          "Could not load the saved photographer profile. You can retry or register a new studio."
+      );
+      setShowNewForm(false);
+    } finally {
+      setExistingLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (savedId) {
+      loadExistingProfile(savedId);
+    }
+  }, [savedId, loadExistingProfile]);
+
+  const onChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+    if (duplicateConflict) setDuplicateConflict(false);
+    if (error) setError("");
+  };
+
+  const submit = async (confirmNew = false) => {
+    if (!form.name.trim() || !form.upiId.trim() || loading) return;
+
     try {
       setLoading(true);
       setError("");
+      setDuplicateConflict(false);
       setConfirmation(null);
+
       const res = await api.post("/api/photographers", {
-        name: form.name,
-        upiId: form.upiId,
+        name: form.name.trim(),
+        upiId: form.upiId.trim(),
         bankDomains: BANKS[form.bank],
-        accountLast4: form.accountLast4 || undefined,
+        accountLast4: form.accountLast4.trim() || undefined,
+        ...(savedId && !confirmNew ? { existingPhotographerId: savedId } : {}),
+        ...(confirmNew ? { confirmNew: true } : {}),
       });
+
       localStorage.setItem("photographerId", res.data.photographerId);
+      setSavedId(res.data.photographerId);
       setResult(res.data);
+      setShowNewForm(false);
     } catch (err) {
+      if (err.response?.status === 409) {
+        setDuplicateConflict(true);
+      }
       setError(err.response?.data?.error || "Setup fail ho gaya");
     } finally {
       setLoading(false);
@@ -84,18 +146,68 @@ export default function Setup() {
     setTimeout(() => setCodeCopied(false), 2000);
   };
 
-  const input = { display: "block", width: "100%", padding: 10, marginBottom: 12, boxSizing: "border-box" };
+  const startNewStudioFlow = () => {
+    setError("");
+    setDuplicateConflict(false);
+    setShowNewForm(true);
+  };
 
-  if (result) {
+  const input = {
+    display: "block",
+    width: "100%",
+    padding: 10,
+    marginBottom: 12,
+    boxSizing: "border-box",
+    font: "inherit",
+    fontSize: "max(1rem, 1em)",
+  };
+
+  if (existingLoading) {
     return (
       <div style={{ maxWidth: 520, margin: "0 auto", padding: 20 }}>
-        <h2>✅ Setup ho gaya, {result.name}</h2>
+        <h2>Photographer Setup</h2>
+        <p>Loading existing studio profile...</p>
+      </div>
+    );
+  }
+
+  if (existingError && !showNewForm) {
+    return (
+      <div style={{ maxWidth: 520, margin: "0 auto", padding: 20 }}>
+        <h2>Saved Studio Not Found</h2>
+        <p style={{ color: "#991b1b" }}>{existingError}</p>
+        <p style={{ fontSize: 13, color: "#666" }}>
+          Saved ID: <code>{savedId}</code>
+        </p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
+          <button type="button" onClick={() => loadExistingProfile(savedId)} style={{ padding: "10px 16px" }}>
+            Retry Loading Studio
+          </button>
+          <button type="button" onClick={startNewStudioFlow} style={{ padding: "10px 16px" }}>
+            Register a New Studio
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (result && !showNewForm) {
+    return (
+      <div style={{ maxWidth: 520, margin: "0 auto", padding: 20 }}>
+        <h2>✅ Studio Profile Connected: {result.name}</h2>
+
+        <p style={{ marginBottom: 4 }}>
+          <b>UPI ID:</b> <code>{result.upiId}</code>
+        </p>
+        <p style={{ marginTop: 0, fontSize: 13, color: "#666" }}>
+          Photographer ID: <code>{result.photographerId}</code>
+        </p>
 
         <p>Aapka payment inbox email:</p>
         <div style={{ background: "#f3f3f3", padding: 12, borderRadius: 8, fontFamily: "monospace" }}>
           {result.inboxEmail}
         </div>
-        <button onClick={copy} style={{ marginTop: 8 }}>
+        <button type="button" onClick={copy} style={{ marginTop: 8 }}>
           {copied ? "Copied ✓" : "Copy email"}
         </button>
 
@@ -108,17 +220,20 @@ export default function Setup() {
         </ol>
 
         <div style={{ marginTop: 16, padding: 12, border: "1px solid #ddd", borderRadius: 8 }}>
-          <b>Gmail Forwarding Confirmation</b>
+          <b>Gmail Forwarding Status</b>
           {!confirmation ? (
-            <p style={{ margin: "8px 0 0", fontSize: 14, color: "#666" }}>
-              Gmail forwarding address add karne ke baad confirmation code/link yahan automatically dikhega...
+            <p style={{ margin: "8px 0 0", fontSize: 14, color: "#92400e" }}>
+              ⚠ Not verified yet. Gmail forwarding address add karne ke baad confirmation code/link yahan automatically dikhega...
             </p>
           ) : (
             <div style={{ marginTop: 8 }}>
+              <div style={{ color: "#166534", fontWeight: 600, marginBottom: 6 }}>
+                ✓ Gmail forwarding verified / confirmation received
+              </div>
               {confirmation.code && (
                 <div style={{ marginBottom: 10 }}>
                   <div>Confirmation code: <code>{confirmation.code}</code></div>
-                  <button onClick={copyCode} style={{ marginTop: 6 }}>
+                  <button type="button" onClick={copyCode} style={{ marginTop: 6 }}>
                     {codeCopied ? "Code copied ✓" : "Copy code"}
                   </button>
                 </div>
@@ -134,11 +249,7 @@ export default function Setup() {
           )}
         </div>
 
-        <p style={{ fontSize: 13, color: "#666" }}>
-          Photographer ID: <code>{result.photographerId}</code> (event banane mein kaam aayegi)
-        </p>
-
-        <div style={{ marginTop: 16 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 20 }}>
           <Link
             to="/photographer/dashboard"
             style={{
@@ -151,8 +262,24 @@ export default function Setup() {
               fontWeight: 600,
             }}
           >
-            Event Dashboard kholo →
+            Open Existing Dashboard →
           </Link>
+
+          <button
+            type="button"
+            onClick={startNewStudioFlow}
+            style={{
+              padding: "10px 16px",
+              background: "#f4f4f5",
+              color: "#18181b",
+              border: "1px solid #d4d4d8",
+              borderRadius: 8,
+              cursor: "pointer",
+              fontWeight: 600,
+            }}
+          >
+            Register a New Studio
+          </button>
         </div>
       </div>
     );
@@ -161,34 +288,90 @@ export default function Setup() {
   return (
     <div style={{ maxWidth: 420, margin: "0 auto", padding: 20 }}>
       <h2>Photographer Setup</h2>
+      {result && (
+        <div
+          style={{
+            background: "#fffbeb",
+            border: "1px solid #fde68a",
+            color: "#92400e",
+            padding: 12,
+            borderRadius: 8,
+            marginBottom: 14,
+            fontSize: 14,
+          }}
+        >
+          You already have a connected studio (<code>{result.inboxEmail}</code>). Creating a new
+          studio will generate a new forwarding email that must also be set up in Gmail.
+          <div style={{ marginTop: 8 }}>
+            <button type="button" onClick={() => setShowNewForm(false)}>
+              ← Back to Existing Studio
+            </button>
+          </div>
+        </div>
+      )}
 
-      <input style={input} name="name" placeholder="Studio / naam" value={form.name} onChange={onChange} />
-      <input style={input} name="upiId" placeholder="UPI ID (jaise ram@okhdfc)" value={form.upiId} onChange={onChange} />
-
-      <select style={input} name="bank" value={form.bank} onChange={onChange}>
-        {Object.keys(BANKS).map((b) => (
-          <option key={b} value={b}>{b} Bank</option>
-        ))}
-      </select>
-
-      <input
-        style={input}
-        name="accountLast4"
-        placeholder="Account ke last 4 digit (optional)"
-        maxLength={4}
-        value={form.accountLast4}
-        onChange={onChange}
-      />
-
-      {error && <p style={{ color: "red" }}>{error}</p>}
-
-      <button
-        onClick={submit}
-        disabled={!form.name || !form.upiId || loading}
-        style={{ padding: "12px 24px", fontSize: 16 }}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit(false);
+        }}
       >
-        {loading ? "Please wait..." : "Setup karo"}
-      </button>
+        <input
+          style={input}
+          name="name"
+          placeholder="Studio / naam"
+          value={form.name}
+          onChange={onChange}
+          required
+        />
+        <input
+          style={input}
+          name="upiId"
+          placeholder="UPI ID (jaise ram@okhdfc)"
+          value={form.upiId}
+          onChange={onChange}
+          required
+        />
+
+        <select style={input} name="bank" value={form.bank} onChange={onChange}>
+          {Object.keys(BANKS).map((b) => (
+            <option key={b} value={b}>{b} Bank</option>
+          ))}
+        </select>
+
+        <input
+          style={input}
+          name="accountLast4"
+          placeholder="Account ke last 4 digit (optional)"
+          maxLength={4}
+          value={form.accountLast4}
+          onChange={onChange}
+        />
+
+        {error && (
+          <div style={{ color: "#991b1b", marginBottom: 12 }} role="alert">
+            <p style={{ margin: "0 0 8px" }}>{error}</p>
+            {duplicateConflict && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => submit(true)}
+                style={{ padding: "8px 12px", fontSize: 14 }}
+              >
+                Confirm &amp; Create Separate Studio
+              </button>
+            )}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={!form.name.trim() || !form.upiId.trim() || loading}
+          style={{ padding: "12px 24px", fontSize: 16 }}
+        >
+          {loading ? "Please wait..." : "Setup karo"}
+        </button>
+      </form>
     </div>
   );
 }

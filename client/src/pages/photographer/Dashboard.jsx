@@ -299,7 +299,7 @@ export default function Dashboard() {
         </div>
         <nav className="pg-nav-links" aria-label="Photographer navigation">
           <Link className="pg-btn pg-btn-secondary pg-btn-sm" to="/photographer/setup">
-            New Photographer Setup
+            Studio Setup &amp; Forwarding
           </Link>
         </nav>
       </header>
@@ -373,6 +373,22 @@ export default function Dashboard() {
                 </button>
               </div>
               <div className="pg-detail-item">
+                <span className="pg-detail-label">Gmail Forwarding Status</span>
+                <div className="pg-detail-value">
+                  {photographer.forwardingConfirmation ? (
+                    <span style={{ color: "#166534" }}>✓ Verified / Received</span>
+                  ) : (
+                    <span style={{ color: "#92400e" }}>⚠ Not verified yet</span>
+                  )}
+                </div>
+                {photographer.forwardingConfirmation?.receivedAt && (
+                  <div className="pg-hint" style={{ marginTop: 4 }}>
+                    Confirmed:{" "}
+                    {new Date(photographer.forwardingConfirmation.receivedAt).toLocaleString()}
+                  </div>
+                )}
+              </div>
+              <div className="pg-detail-item">
                 <span className="pg-detail-label">Bank Domains & ID</span>
                 <div className="pg-detail-value">
                   {(photographer.bankDomains || []).join(", ")}
@@ -382,6 +398,18 @@ export default function Dashboard() {
                 </div>
               </div>
             </div>
+
+            {!photographer.forwardingConfirmation && (
+              <div className="pg-alert pg-alert-warning" style={{ marginTop: 14, marginBottom: 0 }} role="alert">
+                <strong>Gmail forwarding is not verified for this studio inbox.</strong> Bank
+                payment confirmation emails must be forwarded to{" "}
+                <code className="pg-mono">{photographer.inboxEmail}</code> — otherwise guest
+                payments will not unlock photos.{" "}
+                <Link to="/photographer/setup" style={{ fontWeight: 600 }}>
+                  View Gmail setup & forwarding status →
+                </Link>
+              </div>
+            )}
           </section>
 
           <div className="pg-grid-2">

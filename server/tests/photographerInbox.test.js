@@ -116,4 +116,89 @@ describe("Photographer Inbox Domain & Persistence", () => {
     assert.equal(getRes.statusCode, 200);
     assert.equal(getRes.body.inboxEmail, "ph_leg001@ronitsinha.site");
   });
+
+  it("Prevents accidental duplicate profile creation without leaking or overwriting existing profile fields", async () => {
+    process.env.INBOX_DOMAIN = "ronitsinha.site";
+    const uniqueUpi = `guard_${Date.now()}@slc`;
+
+    const firstRes = mockRes();
+    await createPhotographer(
+      {
+        body: {
+          name: "Guard Studio",
+          upiId: uniqueUpi,
+          bankDomains: ["slice.bank.in"],
+          accountLast4: "2345",
+        },
+      },
+      firstRes
+    );
+    assert.equal(firstRes.statusCode, 201);
+    createdIds.push(firstRes.body.photographerId);
+
+    // Accidental duplicate with same UPI ID (different case & whitespace + different bankDomains/last4)
+    const dupUpiRes = mockRes();
+    await createPhotographer(
+      {
+        body: {
+          name: "Attacker Or Retry",
+          upiId: `  ${uniqueUpi.toUpperCase()}  `,
+          bankDomains: ["evil.example"],
+          accountLast4: "9999",
+        },
+      },
+      dupUpiRes
+    );
+    assert.equal(dupUpiRes.statusCode, 409);
+    assert.equal(dupUpiRes.body.code, "DUPLICATE_UPI_ID");
+    assert.equal(dupUpiRes.body.photographerId, undefined);
+    assert.equal(dupUpiRes.body.inboxEmail, undefined);
+    assert.equal(dupUpiRes.body.bankDomains, undefined);
+    assert.equal(dupUpiRes.body.accountLast4, undefined);
+
+    // Accidental submission from existing browser session with a different UPI ID
+    const sessionDupRes = mockRes();
+    await createPhotographer(
+      {
+        body: {
+          name: "Second Attempt",
+          upiId: `other_${Date.now()}@slc`,
+          existingPhotographerId: firstRes.body.photographerId.toString(),
+        },
+      },
+      sessionDupRes
+    );
+    assert.equal(sessionDupRes.statusCode, 409);
+    assert.equal(sessionDupRes.body.code, "EXISTING_PROFILE_ACTIVE");
+    assert.equal(sessionDupRes.body.photographerId, undefined);
+    assert.equal(sessionDupRes.body.inboxEmail, undefined);
+
+    // Original record must be completely untouched
+    const original = await Photographer.findById(firstRes.body.photographerId).lean();
+    assert.deepEqual(original.bankDomains, ["slice.bank.in"]);
+    assert.equal(original.accountLast4, "2345");
+    assert.equal(original.inboxEmail, firstRes.body.inboxEmail);
+
+    // Explicit intentional confirmNew: true creates a separate profile without mutating original
+    const intentionalRes = mockRes();
+    await createPhotographer(
+      {
+        body: {
+          name: "Intentional Second Studio",
+          upiId: uniqueUpi,
+          bankDomains: ["slice.bank.in"],
+          accountLast4: "2345",
+          confirmNew: true,
+        },
+      },
+      intentionalRes
+    );
+    assert.equal(intentionalRes.statusCode, 201);
+    assert.notEqual(
+      intentionalRes.body.photographerId.toString(),
+      firstRes.body.photographerId.toString()
+    );
+    assert.notEqual(intentionalRes.body.inboxEmail, firstRes.body.inboxEmail);
+    createdIds.push(intentionalRes.body.photographerId);
+  });
 });

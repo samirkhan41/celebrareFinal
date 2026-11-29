@@ -5,10 +5,20 @@ import Download from "./pages/guest/Download.jsx";
 import Setup from "./pages/photographer/Setup.jsx";
 import Dashboard from "./pages/photographer/Dashboard.jsx";
 
+function HomeRedirect() {
+  const existingPhotographerId = localStorage.getItem("photographerId")?.trim();
+  return (
+    <Navigate
+      to={existingPhotographerId ? "/photographer/dashboard" : "/photographer/setup"}
+      replace
+    />
+  );
+}
+
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/photographer/setup" replace />} />
+      <Route path="/" element={<HomeRedirect />} />
       <Route path="/event/:eventId" element={<Gallery />} />
       <Route path="/pay/:id" element={<Pay />} />
       <Route path="/download/:id" element={<Download />} />

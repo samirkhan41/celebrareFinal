@@ -11,13 +11,57 @@ const getInboxDomain = () => {
   return domain;
 };
 
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 // POST /api/photographers
 export const createPhotographer = async (req, res) => {
   try {
-    const { name, upiId, bankDomains, accountLast4 } = req.body;
+    const {
+      name,
+      upiId,
+      bankDomains,
+      accountLast4,
+      existingPhotographerId,
+      confirmNew,
+    } = req.body;
 
-    if (!name || !upiId) {
+    const trimmedName = typeof name === "string" ? name.trim() : "";
+    const trimmedUpiId = typeof upiId === "string" ? upiId.trim() : "";
+
+    if (!trimmedName || !trimmedUpiId) {
       return res.status(400).json({ error: "name and upiId are required" });
+    }
+
+    const explicitNew = confirmNew === true;
+
+    if (!explicitNew && existingPhotographerId) {
+      const existingById = await Photographer.findById(existingPhotographerId)
+        .select("_id")
+        .lean()
+        .catch(() => null);
+      if (existingById) {
+        return res.status(409).json({
+          code: "EXISTING_PROFILE_ACTIVE",
+          error:
+            "An active photographer profile already exists in this session. Open your existing dashboard or explicitly confirm creating a separate studio profile.",
+        });
+      }
+    }
+
+    if (!explicitNew) {
+      const existingByUpi = await Photographer.findOne({
+        upiId: { $regex: new RegExp(`^${escapeRegex(trimmedUpiId)}$`, "i") },
+      })
+        .select("_id")
+        .lean();
+
+      if (existingByUpi) {
+        return res.status(409).json({
+          code: "DUPLICATE_UPI_ID",
+          error:
+            "A photographer profile with this UPI ID already exists. Open your existing dashboard with your saved Photographer ID, or confirm creating a separate studio profile.",
+        });
+      }
     }
 
     const inboxDomain = getInboxDomain();
@@ -25,8 +69,8 @@ export const createPhotographer = async (req, res) => {
     const inboxEmail = `${inboxAlias}@${inboxDomain}`;
 
     const photographer = await Photographer.create({
-      name,
-      upiId,
+      name: trimmedName,
+      upiId: trimmedUpiId,
       inboxAlias,
       inboxEmail,
       ...(bankDomains && { bankDomains }),
